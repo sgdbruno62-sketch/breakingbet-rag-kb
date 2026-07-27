@@ -1,0 +1,7 @@
+name: Analyste
+description: BreakingBet — analyste
+model:
+  provider: openrouter
+  default: google/gemma-4-31b-it:free
+terminal:
+  cwd: /opt/data/sgd-os/breakingbet

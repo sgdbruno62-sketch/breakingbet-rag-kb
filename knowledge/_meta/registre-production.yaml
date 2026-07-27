@@ -1,0 +1,39 @@
+# Registre de production — BreakingBet
+# Session 2026-07-26 — Remplissage dossiers 07, 08, 09
+
+entries:
+  - id: 07-live/paris-en-direct
+    version: 1.0.0
+    redacteur: Analyste
+    auditeur: Gestionnaire
+    orchestrateur: SGD OS
+    etat: stable
+    indexing: quarantine
+    decision: VALIDÉ EN QUARANTAINE
+    corrections: 1 (exemple fictif → issu de la source)
+    date_creation: 2026-07-26
+    date_validation: 2026-07-26
+
+  - id: 08-suivi/suivi-performances
+    version: 1.0.0
+    redacteur: Gestionnaire
+    auditeur: Orchestrateur
+    orchestrateur: SGD OS
+    etat: stable
+    indexing: quarantine
+    decision: VALIDÉ EN QUARANTAINE
+    corrections: 0
+    date_creation: 2026-07-26
+    date_validation: 2026-07-26
+
+  - id: 09-gouvernance/gouvernance-paris
+    version: 1.0.0
+    redacteur: Orchestrateur
+    auditeur: Analyste
+    orchestrateur: SGD OS
+    etat: stable
+    indexing: quarantine
+    decision: VALIDÉ EN QUARANTAINE
+    corrections: 2 (5 bookmakers→plusieurs ×2)
+    date_creation: 2026-07-26
+    date_validation: 2026-07-26

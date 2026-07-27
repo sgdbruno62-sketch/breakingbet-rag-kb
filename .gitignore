@@ -1,0 +1,6 @@
+*.tar.gz
+_archive/
+training/
+__pycache__/
+*.pyc
+.DS_Store

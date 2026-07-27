@@ -1,0 +1,520 @@
+{
+  "name": "BreakingBet — Workflow Complet (17+ nœuds)",
+  "version": "1.0.0",
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "timezone": "Europe/Paris",
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "n1-schedule-trigger",
+      "name": "Schedule (CRON)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 14-22/2 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "n2-fetch-odds",
+      "name": "Fetch Odds (The Odds API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [460, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.the-odds-api.com/v4/sports/soccer_epl/odds/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {"name": "apiKey", "value": "={{ $env.BREAKINGBET_ODDS_API_KEY }}"},
+            {"name": "regions", "value": "eu"},
+            {"name": "markets", "value": "h2h"},
+            {"name": "oddsFormat", "value": "decimal"},
+            {"name": "dateFormat", "value": "iso"}
+          ]
+        },
+        "options": {
+          "timeout": 15000,
+          "response": {"response": {"responseFormat": "json"}},
+          "redirect": {"redirect": {"followRedirects": true}}
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n3-value-detect",
+      "name": "ValueDetect",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [670, 300],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ValueDetect — Analyse des cotes, value bets, marge\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const match = item.json;\n  const bookmakers = match.bookmakers || [];\n  if (bookmakers.length === 0) continue;\n\n  // Extraire meilleures cotes par résultat\n  let bestHome = 0, bestDraw = 0, bestAway = 0;\n  let bestHomeBk = '', bestDrawBk = '', bestAwayBk = '';\n  for (const bk of bookmakers) {\n    const markets = bk.markets || [];\n    for (const mkt of markets) {\n      if (mkt.key === 'h2h') {\n        const outcomes = mkt.outcomes || [];\n        for (const out of outcomes) {\n          if (out.name === match.home_team && out.price > bestHome) {\n            bestHome = out.price; bestHomeBk = bk.title;\n          }\n          if (out.name === 'Draw' && out.price > bestDraw) {\n            bestDraw = out.price; bestDrawBk = bk.title;\n          }\n          if (out.name === match.away_team && out.price > bestAway) {\n            bestAway = out.price; bestAwayBk = bk.title;\n          }\n        }\n      }\n    }\n  }\n\n  // Overround (marge implicite du marché)\n  const overround = (1 / bestHome + 1 / bestDraw + 1 / bestAway) - 1;\n\n  // Probabilités implicites corrigées\n  const sumInv = 1 / bestHome + 1 / bestDraw + 1 / bestAway;\n  const probaHome = (1 / bestHome) / sumInv;\n  const probaDraw = (1 / bestDraw) / sumInv;\n  const probaAway = (1 / bestAway) / sumInv;\n\n  // Edge initial (basé sur le consensus marché)\n  const edgeHome = probaHome * bestHome - 1;\n  const edgeDraw = probaDraw * bestDraw - 1;\n  const edgeAway = probaAway * bestAway - 1;\n\n  results.push({\n    ...match,\n    best_odds_home: bestHome,\n    best_odds_draw: bestDraw,\n    best_odds_away: bestAway,\n    best_home_bookmaker: bestHomeBk,\n    best_draw_bookmaker: bestDrawBk,\n    best_away_bookmaker: bestAwayBk,\n    overround: Math.round(overround * 10000) / 100,\n    proba_implicite_home: Math.round(probaHome * 10000) / 100,\n    proba_implicite_draw: Math.round(probaDraw * 10000) / 100,\n    proba_implicite_away: Math.round(probaAway * 10000) / 100,\n    edge_home: Math.round(edgeHome * 10000) / 100,\n    edge_draw: Math.round(edgeDraw * 10000) / 100,\n    edge_away: Math.round(edgeAway * 10000) / 100,\n    bookmaker_count: bookmakers.length,\n    market_quality: bookmakers.length >= 5 ? 'EXCELLENT' : bookmakers.length >= 3 ? 'BON' : 'FAIBLE',\n    overround_acceptable: overround <= 0.08,\n    timestamp_analyse: new Date().toISOString()\n  });\n}\n\nreturn results.length > 0 ? results : [{ error: 'Aucun match avec cotes valides', timestamp: new Date().toISOString() }];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n4-consensus",
+      "name": "Consensus",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 300],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Consensus — Niveau d'accord entre bookmakers\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const match = item.json;\n  if (match.error) { results.push(match); continue; }\n\n  const bookmakers = match.bookmakers || [];\n\n  // Déterminer le favori du marché\n  const favHome = (1 / match.best_odds_home) > (1 / match.best_odds_away);\n  const favorite = favHome ? match.home_team : match.away_team;\n\n  // Compter les bookmakers qui sont d'accord sur le favori\n  let agreeCount = 0;\n  for (const bk of bookmakers) {\n    const markets = bk.markets || [];\n    for (const mkt of markets) {\n      if (mkt.key === 'h2h') {\n        const outcomes = mkt.outcomes || [];\n        let homePrice = 0, awayPrice = 0;\n        for (const out of outcomes) {\n          if (out.name === match.home_team) homePrice = out.price;\n          if (out.name === match.away_team) awayPrice = out.price;\n        }\n        if ((favHome && homePrice < awayPrice) || (!favHome && awayPrice < homePrice)) {\n          agreeCount++;\n        }\n      }\n    }\n  }\n\n  const totalBk = bookmakers.length || 1;\n  const agreement = agreeCount / totalBk;\n  let consensus;\n  if (agreement >= 0.8) consensus = 'FORT';\n  else if (agreement >= 0.6) consensus = 'MOYEN';\n  else consensus = 'FAIBLE';\n\n  results.push({\n    ...match,\n    favorite_team: favorite,\n    favorite_is_home: favHome,\n    consensus_agreement: Math.round(agreement * 100),\n    consensus_level: consensus,\n    bookmakers_agreeing: agreeCount,\n    total_bookmakers: totalBk,\n    timestamp_consensus: new Date().toISOString()\n  });\n}\n\nreturn results;"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n5-fetch-stats",
+      "name": "Fetch Stats (football-data.org)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1090, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.football-data.org/v4/competitions/PL/matches",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {"name": "X-Auth-Token", "value": "={{ $env.BREAKINGBET_FOOTBALL_DATA_API_KEY }}"}
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {"name": "status", "value": "SCHEDULED"}
+          ]
+        },
+        "options": {
+          "timeout": 15000,
+          "response": {"response": {"responseFormat": "json"}},
+          "redirect": {"redirect": {"followRedirects": true}}
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n6-filter-top15",
+      "name": "FilterTop15",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1300, 300],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// FilterTop15 — Garder max 15 matchs triés par edge décroissant\nconst items = $input.all();\nconst matches = items.map(i => i.json).filter(m => !m.error && m.overround_acceptable);\n\n// Calculer le max edge pour chaque match\nfor (const m of matches) {\n  m.max_edge = Math.max(m.edge_home, m.edge_draw, m.edge_away);\n}\n\n// Trier par edge décroissant\nmatches.sort((a, b) => b.max_edge - a.max_edge);\n\n// Garder top 15\nconst top15 = matches.slice(0, 15);\ntop15.forEach((m, i) => { m.rank = i + 1; });\n\n// Si < 3 matchs acceptables, renvoyer quand même mais logger\nif (top15.length < 3) {\n  top15.push({\n    warning: `Seulement ${top15.length} match(s) acceptable(s) — volume insuffisant pour combinés`,\n    timestamp: new Date().toISOString()\n  });\n}\n\nreturn top15.length > 0 ? top15 : [{ warning: 'Aucun match acceptable après filtrage', timestamp: new Date().toISOString() }];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n7-enrich-context",
+      "name": "EnrichContext",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1510, 300],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// EnrichContext — Forme, absences, contexte des équipes\nconst items = $input.all();\nconst results = [];\n\n// Récupérer les données stats du nœud Fetch Stats (si disponible)\nlet statsData = [];\ntry {\n  const statsNode = $('Fetch Stats (football-data.org)');\n  if (statsNode && statsNode.first()) {\n    const raw = statsNode.first().json;\n    statsData = (raw && raw.matches) ? raw.matches : [];\n  }\n} catch(e) { /* pas critique */ }\n\nfor (const item of items) {\n  const match = item.json;\n  if (match.warning) { results.push(match); continue; }\n\n  // Forme récente (à enrichir depuis football-data.org dans une v2)\n  const forme_home = match.home_form || '?';\n  const forme_away = match.away_form || '?';\n\n  // Contexte additionnel : tendance, avantage domicile\n  const home_advantage = 0.20; // +20% avantage domicile générique\n  const competition_level = 'Premier League';\n  const matchday = match.matchday || '?';\n\n  results.push({\n    ...match,\n    forme_home: forme_home,\n    forme_away: forme_away,\n    home_advantage: home_advantage,\n    competition: competition_level,\n    matchday: matchday,\n    absences_home: match.absences_home || 'non disponible',\n    absences_away: match.absences_away || 'non disponible',\n    timestamp_enrich: new Date().toISOString()\n  });\n}\n\nreturn results;"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n8-math-engine",
+      "name": "MathEngine",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1720, 300],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// MathEngine — Poisson + Elo + probabilité combinée\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const match = item.json;\n  if (match.warning) { results.push(match); continue; }\n\n  // ═══ MODÈLE ELO ═══\n  const homeAdvantageElo = 100;\n  const eloHome = match.elo_home || 1500;\n  const eloAway = match.elo_away || 1500;\n  const deltaElo = eloHome - eloAway + homeAdvantageElo;\n  const probaEloHome = 1 / (1 + Math.pow(10, -deltaElo / 400));\n  const probaEloAway = 1 / (1 + Math.pow(10, deltaElo / 400));\n  const probaEloDraw = 1 - probaEloHome - probaEloAway;\n\n  // ═══ MODÈLE POISSON ═══\n  const attHome = match.att_home || 1.5;\n  const defAway = match.def_away || 1.2;\n  const attAway = match.att_away || 1.3;\n  const defHome = match.def_home || 1.1;\n  const leagueAvg = 1.35;\n  const homeFactor = 1.15;\n\n  const lambdaHome = (attHome * homeFactor) * defAway / leagueAvg;\n  const lambdaAway = attAway * defHome / leagueAvg;\n\n  const probaPoissonHome = lambdaHome / (lambdaHome + lambdaAway + 0.3);\n  const probaPoissonAway = lambdaAway / (lambdaHome + lambdaAway + 0.3);\n  const probaPoissonDraw = 0.3 / (lambdaHome + lambdaAway + 0.3);\n\n  // ═══ FORME PONDÉRÉE ═══\n  // Poids [5,4,3,2,1] sur les 5 derniers matchs — à enrichir en v2\n\n  // ═══ PROBABILITÉ COMBINÉE ═══\n  // Poisson (40%) + Elo (40%) + Marché implicite (20%)\n  const wPoisson = 0.40;\n  const wElo = 0.40;\n  const wMarket = 0.20;\n\n  const probaHome = wPoisson * probaPoissonHome + wElo * probaEloHome + wMarket * (match.proba_implicite_home / 100);\n  const probaDraw = wPoisson * probaPoissonDraw + wElo * probaEloDraw + wMarket * (match.proba_implicite_draw / 100);\n  const probaAway = wPoisson * probaPoissonAway + wElo * probaEloAway + wMarket * (match.proba_implicite_away / 100);\n\n  // ═══ EDGE FINAL ═══\n  const edgeHomeFinal = probaHome * match.best_odds_home - 1;\n  const edgeDrawFinal = probaDraw * match.best_odds_draw - 1;\n  const edgeAwayFinal = probaAway * match.best_odds_away - 1;\n\n  const edges = [\n    { outcome: '1', label: match.home_team, edge: edgeHomeFinal, odds: match.best_odds_home, proba: probaHome },\n    { outcome: 'N', label: 'Nul', edge: edgeDrawFinal, odds: match.best_odds_draw, proba: probaDraw },\n    { outcome: '2', label: match.away_team, edge: edgeAwayFinal, odds: match.best_odds_away, proba: probaAway }\n  ];\n  edges.sort((a, b) => b.edge - a.edge);\n  const bestPick = edges[0];\n\n  results.push({\n    ...match,\n    elo_home: eloHome,\n    elo_away: eloAway,\n    delta_elo: deltaElo,\n    lambda_home: Math.round(lambdaHome * 100) / 100,\n    lambda_away: Math.round(lambdaAway * 100) / 100,\n    proba_poisson_home: Math.round(probaPoissonHome * 10000) / 100,\n    proba_poisson_draw: Math.round(probaPoissonDraw * 10000) / 100,\n    proba_poisson_away: Math.round(probaPoissonAway * 10000) / 100,\n    proba_elo_home: Math.round(probaEloHome * 10000) / 100,\n    proba_elo_draw: Math.round(probaEloDraw * 10000) / 100,\n    proba_elo_away: Math.round(probaEloAway * 10000) / 100,\n    proba_estimee_home: Math.round(probaHome * 10000) / 100,\n    proba_estimee_draw: Math.round(probaDraw * 10000) / 100,\n    proba_estimee_away: Math.round(probaAway * 10000) / 100,\n    edge_final_home: Math.round(edgeHomeFinal * 10000) / 100,\n    edge_final_draw: Math.round(edgeDrawFinal * 10000) / 100,\n    edge_final_away: Math.round(edgeAwayFinal * 10000) / 100,\n    best_pick_outcome: bestPick.outcome,\n    best_pick_label: bestPick.label,\n    best_pick_edge: Math.round(bestPick.edge * 10000) / 100,\n    best_pick_odds: bestPick.odds,\n    best_pick_proba: Math.round(bestPick.proba * 10000) / 100,\n    timestamp_math: new Date().toISOString()\n  });\n}\n\nreturn results;"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n9-decide",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1930, 300],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Decide — INCLUDE / WATCH / SKIP\nconst items = $input.all();\nconst results = [];\nconst decisions = [];\n\nfor (const item of items) {\n  const m = item.json;\n  if (m.warning) { results.push(m); continue; }\n\n  let decision, reason;\n\n  const edge = m.best_pick_edge / 100;\n  const consensus = m.consensus_level;\n  const overround = m.overround / 100;\n  const bkCount = m.bookmaker_count;\n\n  if (overround > 0.08) {\n    decision = 'SKIP';\n    reason = `Marge marché excessive (${(overround*100).toFixed(1)}% > 8%)`;\n  } else if (edge < 0.02) {\n    decision = 'SKIP';\n    reason = `Edge insuffisant (${(edge*100).toFixed(1)}% < 2%)`;\n  } else if (edge >= 0.10 && consensus === 'FORT' && bkCount >= 5) {\n    decision = 'INCLUDE';\n    reason = `Value bet fort — edge ${(edge*100).toFixed(1)}%, consensus ${consensus}, ${bkCount} bookmakers`;\n  } else if (edge >= 0.05 && consensus !== 'FAIBLE' && bkCount >= 3) {\n    decision = 'INCLUDE';\n    reason = `Value bet standard — edge ${(edge*100).toFixed(1)}%, consensus ${consensus}`;\n  } else if (edge >= 0.02 && bkCount >= 3) {\n    decision = 'WATCH';\n    reason = `Edge modéré — à surveiller (${(edge*100).toFixed(1)}%)`;\n  } else if (bkCount < 3) {\n    decision = 'WATCH';\n    reason = `Confiance réduite — seulement ${bkCount} bookmaker(s)`;\n  } else {\n    decision = 'SKIP';\n    reason = `Ne remplit pas les critères — edge ${(edge*100).toFixed(1)}%, consensus ${consensus}`;\n  }\n\n  decisions.push(decision);\n  results.push({\n    ...m,\n    decision: decision,\n    decision_reason: reason,\n    decision_edge_pct: Math.round(edge * 10000) / 100,\n    timestamp_decision: new Date().toISOString()\n  });\n}\n\n// Statistiques de décision\nconst stats = {\n  total: decisions.length,\n  included: decisions.filter(d => d === 'INCLUDE').length,\n  watched: decisions.filter(d => d === 'WATCH').length,\n  skipped: decisions.filter(d => d === 'SKIP').length,\n  timestamp_stats: new Date().toISOString()\n};\n\nif (results.length > 0) {\n  results[results.length - 1].decision_stats = stats;\n}\n\nreturn results;"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n10-build-combos",
+      "name": "BuildCombos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2140, 300],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// BuildCombos — Construire paris simples + combinés 2-3\nconst items = $input.all();\nconst results = [];\nconst includes = items.filter(i => i.json.decision === 'INCLUDE');\nconst watches = items.filter(i => i.json.decision === 'WATCH');\n\n// ═══ PARIS SIMPLES ═══\nfor (const item of includes) {\n  const m = item.json;\n  results.push({\n    bet_type: 'SIMPLE',\n    match_id: m.id || m.match_id || `${m.home_team}_vs_${m.away_team}`,\n    match: `${m.home_team} vs ${m.away_team}`,\n    pick: m.best_pick_label,\n    outcome: m.best_pick_outcome,\n    odds: m.best_pick_odds,\n    edge_pct: m.decision_edge_pct,\n    proba_pct: m.best_pick_proba,\n    decision: 'INCLUDE',\n    bookmaker: m.best_pick_outcome === '1' ? m.best_home_bookmaker :\n               m.best_pick_outcome === 'N' ? m.best_draw_bookmaker : m.best_away_bookmaker,\n    competition: m.competition || 'Premier League',\n    consensus: m.consensus_level,\n    timestamp: new Date().toISOString()\n  });\n}\n\n// ═══ COMBINÉS 2 ═══\nconst allCandidates = [...includes, ...watches.slice(0, 2)];\nfor (let i = 0; i < allCandidates.length - 1; i++) {\n  for (let j = i + 1; j < allCandidates.length; j++) {\n    const a = allCandidates[i].json;\n    const b = allCandidates[j].json;\n    if (a.home_team === b.home_team) continue;\n\n    const combinedOdds = a.best_pick_odds * b.best_pick_odds;\n    const combinedEdge = (a.best_pick_edge / 100 + b.best_pick_edge / 100) / 2;\n    const combinedProba = (a.best_pick_proba / 100) * (b.best_pick_proba / 100);\n\n    if (combinedEdge >= 0.05) {\n      results.push({\n        bet_type: 'COMBINE_2',\n        match_id: `combo2_${i}_${j}`,\n        match: `${a.home_team} vs ${a.away_team} + ${b.home_team} vs ${b.away_team}`,\n        picks: [\n          { match: `${a.home_team} vs ${a.away_team}`, pick: a.best_pick_label, odds: a.best_pick_odds },\n          { match: `${b.home_team} vs ${b.away_team}`, pick: b.best_pick_label, odds: b.best_pick_odds }\n        ],\n        pick: `${a.best_pick_label} + ${b.best_pick_label}`,\n        outcome: 'COMBO',\n        odds: Math.round(combinedOdds * 100) / 100,\n        edge_pct: Math.round(combinedEdge * 10000) / 100,\n        proba_pct: Math.round(combinedProba * 10000) / 100,\n        decision: 'INCLUDE',\n        bookmaker: 'Multiple',\n        competition: `${a.competition || 'PL'} / ${b.competition || 'PL'}`,\n        consensus: a.consensus_level === 'FORT' && b.consensus_level === 'FORT' ? 'FORT' : 'MOYEN',\n        timestamp: new Date().toISOString()\n      });\n    }\n  }\n}\n\n// ═══ COMBINÉS 3 (seulement si >= 3 INCLUDE) ═══\nif (includes.length >= 3) {\n  for (let i = 0; i < includes.length - 2; i++) {\n    for (let j = i + 1; j < includes.length - 1; j++) {\n      for (let k = j + 1; k < includes.length; k++) {\n        const a = includes[i].json;\n        const b = includes[j].json;\n        const c = includes[k].json;\n        if (a.home_team === b.home_team || a.home_team === c.home_team || b.home_team === c.home_team) continue;\n\n        const combinedOdds = a.best_pick_odds * b.best_pick_odds * c.best_pick_odds;\n        const combinedEdge = (a.best_pick_edge / 100 + b.best_pick_edge / 100 + c.best_pick_edge / 100) / 3;\n        const combinedProba = (a.best_pick_proba / 100) * (b.best_pick_proba / 100) * (c.best_pick_proba / 100);\n\n        if (combinedEdge >= 0.05) {\n          results.push({\n            bet_type: 'COMBINE_3',\n            match_id: `combo3_${i}_${j}_${k}`,\n            match: `${a.home_team} vs ${a.away_team} + ${b.home_team} vs ${b.away_team} + ${c.home_team} vs ${c.away_team}`,\n            picks: [\n              { match: `${a.home_team} vs ${a.away_team}`, pick: a.best_pick_label, odds: a.best_pick_odds },\n              { match: `${b.home_team} vs ${b.away_team}`, pick: b.best_pick_label, odds: b.best_pick_odds },\n              { match: `${c.home_team} vs ${c.away_team}`, pick: c.best_pick_label, odds: c.best_pick_odds }\n            ],\n            pick: `${a.best_pick_label} + ${b.best_pick_label} + ${c.best_pick_label}`,\n            outcome: 'COMBO',\n            odds: Math.round(combinedOdds * 100) / 100,\n            edge_pct: Math.round(combinedEdge * 10000) / 100,\n            proba_pct: Math.round(combinedProba * 10000) / 100,\n            decision: 'INCLUDE',\n            bookmaker: 'Multiple',\n            competition: `${a.competition || 'PL'} / ${b.competition || 'PL'} / ${c.competition || 'PL'}`,\n            consensus: a.consensus_level,\n            timestamp: new Date().toISOString()\n          });\n        }\n      }\n    }\n  }\n}\n\nconst buildStats = {\n  simples: results.filter(r => r.bet_type === 'SIMPLE').length,\n  combines2: results.filter(r => r.bet_type === 'COMBINE_2').length,\n  combines3: results.filter(r => r.bet_type === 'COMBINE_3').length,\n  total_bets: results.length,\n  timestamp: new Date().toISOString()\n};\n\nif (results.length === 0) {\n  results.push({ warning: 'Aucun pari construit — critères non remplis', timestamp: new Date().toISOString() });\n} else {\n  results[0].build_stats = buildStats;\n}\n\nreturn results;"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n11-save-sheets",
+      "name": "Save Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2350, 300],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": "={{ $env.BREAKINGBET_GOOGLE_SHEETS_DOC_ID }}",
+        "sheetName": {
+          "__rl": true,
+          "value": "Paris",
+          "mode": "list"
+        },
+        "mappingMode": "defineBelow",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": ["match_id"]
+        },
+        "dataMode": "autoMapInputData",
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "insertInPlace"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BREAKINGBET_GSHEETS_CRED",
+          "name": "Google Sheets BreakingBet"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n12-fetch-scores",
+      "name": "FetchScores",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2560, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.football-data.org/v4/competitions/PL/matches",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {"name": "X-Auth-Token", "value": "={{ $env.BREAKINGBET_FOOTBALL_DATA_API_KEY }}"}
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {"name": "status", "value": "FINISHED"},
+            {"name": "dateFrom", "value": "={{ $today }}"},
+            {"name": "dateTo", "value": "={{ $today }}"}
+          ]
+        },
+        "options": {
+          "timeout": 15000,
+          "response": {"response": {"responseFormat": "json"}},
+          "redirect": {"redirect": {"followRedirects": true}}
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n13-validate",
+      "name": "Validate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2770, 300],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Validate — Comparer pronostics vs résultats réels\nconst items = $input.all();\n\nlet scoresData = [];\ntry {\n  const scoresNode = $('FetchScores');\n  if (scoresNode && scoresNode.first()) {\n    const data = scoresNode.first().json;\n    scoresData = (data && data.matches) ? data.matches : [];\n  }\n} catch(e) { /* pas critique */ }\n\nconst results = [];\n\nfor (const item of items) {\n  const bet = item.json;\n  if (bet.warning) { results.push(bet); continue; }\n  if (!bet.bet_type) { results.push(bet); continue; }\n\n  if (bet.bet_type === 'SIMPLE') {\n    const teams = (bet.match || '').split(' vs ');\n    const scoreMatch = scoresData.find(s =>\n      (s.homeTeam && s.homeTeam.name === teams[0]) ||\n      (s.awayTeam && s.awayTeam.name === teams[1])\n    );\n\n    if (scoreMatch && scoreMatch.status === 'FINISHED') {\n      const homeGoals = (scoreMatch.score && scoreMatch.score.fullTime && scoreMatch.score.fullTime.home) ? scoreMatch.score.fullTime.home : 0;\n      const awayGoals = (scoreMatch.score && scoreMatch.score.fullTime && scoreMatch.score.fullTime.away) ? scoreMatch.score.fullTime.away : 0;\n      const actualOutcome = homeGoals > awayGoals ? '1' : homeGoals < awayGoals ? '2' : 'N';\n\n      bet.result = bet.outcome === actualOutcome ? 'GAGNÉ' : 'PERDU';\n      bet.score = `${homeGoals}-${awayGoals}`;\n      bet.actual_outcome = actualOutcome;\n    } else {\n      bet.result = 'EN_ATTENTE';\n      bet.score = '?';\n    }\n  } else if (bet.bet_type && bet.bet_type.startsWith('COMBINE')) {\n    const picks = bet.picks || [];\n    let allWon = true;\n    let anyPending = false;\n\n    for (const pick of picks) {\n      const pickTeams = (pick.match || '').split(' vs ');\n      const scoreMatch = scoresData.find(s =>\n        (s.homeTeam && s.homeTeam.name === pickTeams[0])\n      );\n      if (scoreMatch && scoreMatch.status === 'FINISHED') {\n        const hg = (scoreMatch.score && scoreMatch.score.fullTime && scoreMatch.score.fullTime.home) ? scoreMatch.score.fullTime.home : 0;\n        const ag = (scoreMatch.score && scoreMatch.score.fullTime && scoreMatch.score.fullTime.away) ? scoreMatch.score.fullTime.away : 0;\n        const ao = hg > ag ? '1' : hg < ag ? '2' : 'N';\n        const pickLabel = ao === '1' ? pickTeams[0] : ao === '2' ? pickTeams[1] : 'Nul';\n        if (pick.pick !== pickLabel) allWon = false;\n      } else {\n        anyPending = true;\n      }\n    }\n\n    bet.result = anyPending ? 'EN_ATTENTE' : (allWon ? 'GAGNÉ' : 'PERDU');\n    bet.score = 'COMBO';\n  }\n\n  bet.validated_at = new Date().toISOString();\n  results.push(bet);\n}\n\nif (scoresData.length === 0 && results.length === 0) {\n  results.push({\n    info: 'Aucun score disponible pour validation aujourd\\'hui',\n    timestamp: new Date().toISOString()\n  });\n}\n\nreturn results;"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n14-calculate",
+      "name": "Calculate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2980, 300],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Calculate — Profit, ROI, Yield\nconst items = $input.all();\nconst bankroll = parseFloat($env.BREAKINGBET_BANKROLL || '1000');\nconst unitStake = parseFloat($env.BREAKINGBET_UNIT_STAKE || '10');\n\nlet totalStaked = 0;\nlet totalReturns = 0;\nlet wonBets = 0;\nlet lostBets = 0;\nlet pendingBets = 0;\nconst results = [];\n\nfor (const item of items) {\n  const bet = item.json;\n  if (!bet.bet_type || bet.warning || bet.info) { results.push(bet); continue; }\n\n  // Mise : Quarter Kelly simplifié\n  const edge = (bet.edge_pct || 0) / 100;\n  const odds = bet.odds || 1;\n  let stake = unitStake;\n\n  if (edge > 0) {\n    const p = (bet.proba_pct || 50) / 100;\n    const f = (p * odds - 1) / (odds - 1) * 0.25;\n    stake = Math.min(f * bankroll, bankroll * 0.05);\n    stake = Math.max(stake, 1);\n    stake = Math.round(stake * 100) / 100;\n  }\n\n  let profit = 0;\n  if (bet.result === 'GAGNÉ') {\n    profit = stake * odds - stake;\n    totalReturns += stake * odds;\n    totalStaked += stake;\n    wonBets++;\n  } else if (bet.result === 'PERDU') {\n    profit = -stake;\n    totalReturns += 0;\n    totalStaked += stake;\n    lostBets++;\n  } else {\n    pendingBets++;\n  }\n\n  results.push({\n    ...bet,\n    stake: Math.round(stake * 100) / 100,\n    profit: Math.round(profit * 100) / 100,\n    bankroll_after: Math.round((bankroll + totalReturns - totalStaked) * 100) / 100\n  });\n}\n\nconst netProfit = totalReturns - totalStaked;\nconst roi = totalStaked > 0 ? (netProfit / totalStaked) * 100 : 0;\nconst totalBets = wonBets + lostBets;\nconst winRate = totalBets > 0 ? (wonBets / totalBets) * 100 : 0;\n\nconst performanceReport = {\n  report_type: 'PERFORMANCE',\n  date: new Date().toISOString().split('T')[0],\n  bankroll_initial: bankroll,\n  total_staked: Math.round(totalStaked * 100) / 100,\n  total_returns: Math.round(totalReturns * 100) / 100,\n  net_profit: Math.round(netProfit * 100) / 100,\n  roi_pct: Math.round(roi * 100) / 100,\n  yield_pct: Math.round(roi * 100) / 100,\n  win_rate_pct: Math.round(winRate * 100) / 100,\n  bets_won: wonBets,\n  bets_lost: lostBets,\n  bets_pending: pendingBets,\n  bets_total: totalBets,\n  bankroll_final: Math.round((bankroll + netProfit) * 100) / 100,\n  timestamp: new Date().toISOString()\n};\n\nresults.push(performanceReport);\nreturn results;"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n15-update-sheets",
+      "name": "Update Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [3190, 300],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": "={{ $env.BREAKINGBET_GOOGLE_SHEETS_DOC_ID }}",
+        "sheetName": {
+          "__rl": true,
+          "value": "Resultats",
+          "mode": "list"
+        },
+        "mappingMode": "defineBelow",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": ["match_id"]
+        },
+        "dataMode": "autoMapInputData",
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "insertInPlace"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BREAKINGBET_GSHEETS_CRED",
+          "name": "Google Sheets BreakingBet"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n16-telegram-report",
+      "name": "Telegram Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [3400, 300],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $env.BREAKINGBET_TELEGRAM_CHAT_ID }}",
+        "text": "📊 *BreakingBet — Rapport {{ $today }}\n\n━━━━━━━━━━━━━━━━━━\n📈 *Performance du jour*\n━━━━━━━━━━━━━━━━━━\n💰 Bankroll : {{ $json.bankroll_initial || $env.BREAKINGBET_BANKROLL || '1000' }}€\n🎯 Paris gagnés : {{ $json.bets_won || 0 }}\n❌ Paris perdus : {{ $json.bets_lost || 0 }}\n⏳ En attente : {{ $json.bets_pending || 0 }}\n\n💵 Mise totale : {{ $json.total_staked || 0 }}€\n💸 Retour : {{ $json.total_returns || 0 }}€\n📊 Profit net : {{ $json.net_profit || 0 }}€\n📈 ROI : {{ $json.roi_pct || 0 }}%\n\n━━━━━━━━━━━━━━━━━━\n🏦 *Bankroll* : {{ $json.bankroll_final || $env.BREAKINGBET_BANKROLL || '1000' }}€\n\n🕐 Rapport généré le {{ $now }}\n\n_🤖 BreakingBet — Équipe automatisée_",
+        "additionalFields": {
+          "parse_mode": "Markdown",
+          "disable_notification": false
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n17-telegram-err",
+      "name": "Telegram Err",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [3400, 600],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $env.BREAKINGBET_TELEGRAM_CHAT_ID }}",
+        "text": "🚨 *BreakingBet — ERREUR DÉTECTÉE*\n\n━━━━━━━━━━━━━━━━━━\n⏰ {{ $now }}\n📍 Étape : {{ $nodeName || 'Inconnue' }}\n⚠️ Erreur : {{ $json.error || $json.message || 'Erreur inconnue' }}\n\nDétails techniques :\n{{ JSON.stringify($json).substring(0, 1000) }}\n\n_🤖 BreakingBet — Alerte automatique_",
+        "additionalFields": {
+          "parse_mode": "Markdown",
+          "disable_notification": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule (CRON)": {
+      "main": [
+        [
+          {"node": "Fetch Odds (The Odds API)", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "Fetch Odds (The Odds API)": {
+      "main": [
+        [
+          {"node": "ValueDetect", "type": "main", "index": 0}
+        ]
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "ValueDetect": {
+      "main": [
+        [
+          {"node": "Consensus", "type": "main", "index": 0}
+        ]
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "Consensus": {
+      "main": [
+        [
+          {"node": "Fetch Stats (football-data.org)", "type": "main", "index": 0}
+        ]
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "Fetch Stats (football-data.org)": {
+      "main": [
+        [
+          {"node": "FilterTop15", "type": "main", "index": 0}
+        ]
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "FilterTop15": {
+      "main": [
+        [
+          {"node": "EnrichContext", "type": "main", "index": 0}
+        ]
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "EnrichContext": {
+      "main": [
+        [
+          {"node": "MathEngine", "type": "main", "index": 0}
+        ]
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "MathEngine": {
+      "main": [
+        [
+          {"node": "Decide", "type": "main", "index": 0}
+        ]
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {"node": "BuildCombos", "type": "main", "index": 0}
+        ]
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "BuildCombos": {
+      "main": [
+        [
+          {"node": "Save Sheets", "type": "main", "index": 0}
+        ]
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "Save Sheets": {
+      "main": [
+        [
+          {"node": "FetchScores", "type": "main", "index": 0}
+        ]
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "FetchScores": {
+      "main": [
+        [
+          {"node": "Validate", "type": "main", "index": 0}
+        ]
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "Validate": {
+      "main": [
+        [
+          {"node": "Calculate", "type": "main", "index": 0}
+        ]
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "Calculate": {
+      "main": [
+        [
+          {"node": "Update Sheets", "type": "main", "index": 0}
+        ]
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "Update Sheets": {
+      "main": [
+        [
+          {"node": "Telegram Report", "type": "main", "index": 0}
+        ]
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "Telegram Report": {
+      "main": [
+        []
+      ],
+      "error": [
+        [
+          {"node": "Telegram Err", "type": "main", "index": 0}
+        ]
+      ]
+    }
+  }
+}

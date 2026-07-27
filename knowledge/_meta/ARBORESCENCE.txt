@@ -1,0 +1,53 @@
+Base_de_connaissances_Workflow_Football_export_2026-07-25
+├── 00_PRIORITE_REDACTION_OBLIGATOIRE
+│   ├── _anciens-docs-vides
+│   │   ├── 00_LIRE_AVANT_TOUTE_REDACTION.md
+│   │   ├── 01_MODELE_CANONIQUE_MD.md
+│   │   ├── 02_REGLES_RAG.md
+│   │   └── 03_GARDE_FOUS.md
+│   ├── 01-modele-canonique-md.md
+│   ├── 02-regles-rag.md
+│   ├── 03-garde-fous.md
+│   ├── 04-controle-des-sources.md
+│   └── 05-cycle-qualite.md
+├── 01_Fondamentaux
+│   ├── marge_bookmaker.md
+│   ├── probabilites_et_cotes.md
+│   ├── types_de_paris.md
+│   └── value_betting.md
+├── 02_Donnees_football
+│   ├── compositions_absences.md
+│   ├── contexte_motivation.md
+│   ├── domicile_exterieur.md
+│   ├── meteo_terrain.md
+│   ├── resultats_forme.md
+│   └── xg_xga_xpts.md
+├── 03_Marches
+│   ├── btts.md
+│   ├── handicaps_asiatiques.md
+│   ├── handicaps_europeens.md
+│   ├── marche_1n2.md
+│   ├── marche_dnb.md
+│   ├── match_nul.md
+│   ├── over_under.md
+│   └── score_exact.md
+├── 04_Modelisation
+│   ├── calcul_edge_ev.md
+│   ├── calibration.md
+│   ├── correction_marge.md
+│   ├── estimation_probabilites.md
+│   └── niveau_confiance.md
+├── 05_Construction_paris
+│   ├── couverture_et_cashout.md
+│   ├── paris_combines.md
+│   ├── paris_equivalents.md
+│   └── paris_simples.md
+├── 06_Risque
+│   ├── bankroll.md
+│   ├── flat_betting.md
+│   ├── pourcentage_bankroll.md
+│   └── unites.md
+├── 07_Live
+├── 08_Suivi
+├── 09_Gouvernance
+└── CONTROLE_INTEGRITE.md

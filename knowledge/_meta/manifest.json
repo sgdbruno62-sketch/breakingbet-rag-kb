@@ -1,0 +1,226 @@
+{
+  "source_folder": "Base_de_connaissances_Workflow_Football",
+  "export_date": "2026-07-25",
+  "active_files": 36,
+  "active_nonempty": 5,
+  "active_empty": 31,
+  "legacy_empty": 4,
+  "missing_downloads": [],
+  "files": [
+    {
+      "path": "00_PRIORITE_REDACTION_OBLIGATOIRE/01-modele-canonique-md.md",
+      "size_bytes": 8422,
+      "sha256": "57de3d31c5d5a7314587b39345bdd3459d7dc07ebba4df2046be4a37307a46c4"
+    },
+    {
+      "path": "00_PRIORITE_REDACTION_OBLIGATOIRE/02-regles-rag.md",
+      "size_bytes": 8802,
+      "sha256": "88b943ce4722a69dea79c9a11741a0a9ee9ca83e8945c459004bf7b2c727e98b"
+    },
+    {
+      "path": "00_PRIORITE_REDACTION_OBLIGATOIRE/03-garde-fous.md",
+      "size_bytes": 8984,
+      "sha256": "a01a145f54357d2f6a26696d9ef9ec239dfe28c6ec2326701f92ffbec0d26e53"
+    },
+    {
+      "path": "00_PRIORITE_REDACTION_OBLIGATOIRE/04-controle-des-sources.md",
+      "size_bytes": 11491,
+      "sha256": "163fecbea6404d610ff57cbba24a4064ee907e3bd053ef520af426d5c0106ec8"
+    },
+    {
+      "path": "00_PRIORITE_REDACTION_OBLIGATOIRE/05-cycle-qualite.md",
+      "size_bytes": 10920,
+      "sha256": "b6c2c1d5cdca336f6dc37b5e225a62dba7e786b7aec4171b8746019c24321f41"
+    },
+    {
+      "path": "00_PRIORITE_REDACTION_OBLIGATOIRE/_anciens-docs-vides/00_LIRE_AVANT_TOUTE_REDACTION.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "00_PRIORITE_REDACTION_OBLIGATOIRE/_anciens-docs-vides/01_MODELE_CANONIQUE_MD.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "00_PRIORITE_REDACTION_OBLIGATOIRE/_anciens-docs-vides/02_REGLES_RAG.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "00_PRIORITE_REDACTION_OBLIGATOIRE/_anciens-docs-vides/03_GARDE_FOUS.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "01_Fondamentaux/marge_bookmaker.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "01_Fondamentaux/probabilites_et_cotes.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "01_Fondamentaux/types_de_paris.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "01_Fondamentaux/value_betting.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "02_Donnees_football/compositions_absences.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "02_Donnees_football/contexte_motivation.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "02_Donnees_football/domicile_exterieur.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "02_Donnees_football/meteo_terrain.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "02_Donnees_football/resultats_forme.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "02_Donnees_football/xg_xga_xpts.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_Marches/btts.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_Marches/handicaps_asiatiques.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_Marches/handicaps_europeens.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_Marches/marche_1n2.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_Marches/marche_dnb.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_Marches/match_nul.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_Marches/over_under.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_Marches/score_exact.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "04_Modelisation/calcul_edge_ev.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "04_Modelisation/calibration.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "04_Modelisation/correction_marge.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "04_Modelisation/estimation_probabilites.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "04_Modelisation/niveau_confiance.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "05_Construction_paris/couverture_et_cashout.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "05_Construction_paris/paris_combines.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "05_Construction_paris/paris_equivalents.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "05_Construction_paris/paris_simples.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "06_Risque/bankroll.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "06_Risque/flat_betting.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "06_Risque/pourcentage_bankroll.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "06_Risque/unites.md",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "ARBORESCENCE.txt",
+      "size_bytes": 1819,
+      "sha256": "5424cf8105ee73510d69cd60dc09fb072fa9fb20d1cbc6f3185b43966bcd6bcc"
+    },
+    {
+      "path": "CONTROLE_INTEGRITE.md",
+      "size_bytes": 2941,
+      "sha256": "3e0e0971df2a104462be2f5e1a75b27f83c91f622bed2cccd9c5a2e68cb21bb3"
+    },
+    {
+      "path": "SHA256SUMS.txt",
+      "size_bytes": 4445,
+      "sha256": "256e4bb53389e357b882a722f13de98c6cabc05e28c5a22297329c824c031492"
+    }
+  ]
+}

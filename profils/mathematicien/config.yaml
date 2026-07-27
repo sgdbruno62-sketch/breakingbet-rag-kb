@@ -1,0 +1,7 @@
+name: Mathematicien
+description: BreakingBet — mathematicien
+model:
+  provider: openrouter
+  default: google/gemma-4-31b-it:free
+terminal:
+  cwd: /opt/data/sgd-os/breakingbet
